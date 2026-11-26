@@ -1,0 +1,14 @@
+services:
+  lmm_pipeline_app:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - ./data_store:/app/data_store
+      - ./logs:/app/logs
+    environment:
+      PYTHONUNBUFFERED: "1"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+      STREAMLIT_SERVER_HEADLESS: "true"
+    restart: unless-stopped
+    init: true

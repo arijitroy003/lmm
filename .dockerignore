@@ -1,0 +1,17 @@
+.venv
+.git
+.claude
+__pycache__
+.pytest_cache
+data_store
+logs
+*.egg-info
+
+M_wrapping_LMM.csv
+input_dataset_context
+examples/*.xlsx
+examples/analysis-*
+.DS_Store
+.env
+.env.*
+.streamlit/secrets.toml

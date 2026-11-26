@@ -1,0 +1,31 @@
+# Local runtimes and build output
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.DS_Store
+
+# Local agent/editor state and credentials
+.claude/
+.codex/
+.agents/
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Uploaded data, analysis history, logs and backups
+data_store/
+logs/
+input_dataset_context/
+examples/*.xlsx
+examples/analysis-*/
+examples/analysis-*.zip
+# Legacy local example; Protocol 3 synthetic fixtures are tracked explicitly.
+/examples/continuous.csv
+/TODO.txt

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lmm-pipeline"
+version = "0.1.0"
+description = "Local Polars, DuckDB and R mixed-model analysis"
+requires-python = ">=3.11"
+dependencies = ["polars>=1.30,<2", "duckdb>=1.2,<2", "pyarrow>=19", "fastexcel>=0.13", "streamlit>=1.50,<2", "numpy>=1.25,<3"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "openpyxl>=3.1"]
+
+[tool.setuptools]
+packages = ["pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["integration: requires R and the statistical packages"]
