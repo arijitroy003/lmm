@@ -1,0 +1,5 @@
+options(timeout = 600)
+options(repos = c(CRAN = "https://cloud.r-project.org"))
+packages <- c("lme4", "lmerTest", "glmmTMB", "DHARMa", "car", "emmeans", "performance", "jsonlite")
+install.packages(setdiff(packages, rownames(installed.packages())), Ncpus = 2)
+stopifnot(all(vapply(packages, requireNamespace, logical(1), quietly = TRUE)))
