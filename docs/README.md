@@ -1,0 +1,17 @@
+# Documentation
+
+- [Getting started and operating the workbench](../README.md)
+- [Architecture and workflow boundaries](architecture.md)
+- [Validation and local release evidence](validation.md)
+- [Initial repository import](repository-import.md)
+
+## Source specifications
+
+- [Protocol 3](RG_LMM_Protocol_3.docx): current statistical requirements.
+- [Figure specification](script_violin_bar_chart.docx): publication figure requirements.
+- [Protocol 2](RG%20LMM%20Protocol%20%282%29.docx): retained historical specification.
+
+The application implements its own statistical and figure helpers. The companion
+scripts referenced by the source documents were not available. Where older Wald
+examples conflict with Protocol 3's GLMM guidance, the implementation uses the
+full-versus-null likelihood-ratio test, or requested null parametric bootstrap.
