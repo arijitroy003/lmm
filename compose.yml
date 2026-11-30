@@ -4,11 +4,13 @@ services:
     ports:
       - "127.0.0.1:8501:8501"
     volumes:
-      - ./data_store:/app/data_store
+      - ./data_store:/data
       - ./logs:/app/logs
     environment:
       PYTHONUNBUFFERED: "1"
+      DATA_STORE: "/data"
       STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
       STREAMLIT_SERVER_HEADLESS: "true"
+    command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
     restart: unless-stopped
     init: true

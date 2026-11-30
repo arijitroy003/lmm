@@ -1,3 +1,13 @@
+---
+title: Mixed-Model Workbench
+emoji: 🔬
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Mixed-model workbench
 
 A local application for analysing experimental measurements with **linear and generalized linear mixed models (LMMs/GLMMs)**. Upload a dataset, review candidate models, and export results and publication figures.
