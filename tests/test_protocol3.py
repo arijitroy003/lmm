@@ -8,8 +8,8 @@ import subprocess
 import zipfile
 import polars as pl
 import pytest
-from pipeline.preprocessing import prepare, prepare_legacy
-from pipeline.workflow import Workflow, assessment, eligible_families, with_selection
+from pipeline.preprocessing import prepare
+from pipeline.workflow import Workflow, assessment, eligible_families
 from pipeline.worker import Worker
 from pipeline.figures import build_spec, generate, versions
 from pipeline.review_ui import stage_state

@@ -1,5 +1,10 @@
 import json
 import hashlib
+import os
+import selectors
+import signal
+import time
+from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 import shutil
@@ -47,11 +52,6 @@ def run_models(prepared, *, simulations=500, seed=42, additive=False, timeout=60
 
 # Staged execution used by the guided workflow. The legacy one-shot CLI remains
 # available for scripted analyses and does not produce an approved export.
-import os
-import signal
-import selectors
-import time
-from functools import lru_cache
 
 
 class AnalysisCancelled(RuntimeError):
@@ -72,6 +72,7 @@ def runtime_info():
         return {"available": False, "error": str(exc)}
 
 
+@lru_cache(maxsize=1)
 def engine_identity():
     payload = {"runtime": runtime_info(), "python": {p: version(p) for p in ("polars", "duckdb", "pyarrow", "fastexcel")},
                "sources": {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest()

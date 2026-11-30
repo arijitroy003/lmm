@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 from pipeline import engine
 from pipeline.preprocessing import prepare_legacy as prepare, read_dataset
-from pipeline.workflow import Workflow, assessment, eligible_families, with_selection
+from pipeline.workflow import Workflow, assessment, eligible_families
 from pipeline.worker import Worker
 from test_workflow import create, approve, screen, fake_execute, result, environment, workflow
 

@@ -69,6 +69,10 @@ def workflow_map(position=0):
         st.caption("Upload and start accepts the data and model plan. Proceed approves the chosen candidate and final export. Diagnostic warnings remain attached to provisional results; numerical failures must be resolved.")
 
 
+def _warnings(notes):
+    return [notes] if isinstance(notes, str) else (notes or [])
+
+
 def action(fn):
     try:
         fn()
@@ -153,7 +157,6 @@ def show_table(data):
 def model_table(result, stage):
     models = [m for m in result.get("models", []) if m["stage"] == stage]
     entries = []
-    eligible = [m["aic"] for m in models if m.get("status") == "ok" and m.get("aic") is not None]
     for m in models:
         eligible = [n["aic"] for n in models if n.get("status") == "ok" and n.get("aic") is not None and n.get("aic_comparison_group") == m.get("aic_comparison_group")]
         entries.append(dict(model=m["family"], structure=m.get("random_structure", "legacy"), candidate=m.get("candidate_id", m["family"]), method=m["estimation_method"], status=m["status"],
@@ -323,8 +326,7 @@ def execution_evidence(row, stage, attempts, events, live):
         incomplete = row["final_result"]
         if incomplete.get("inference_error"):
             st.error(incomplete["inference_error"])
-        notes = incomplete.get("warnings", [])
-        for note in ([notes] if isinstance(notes, str) else notes):
+        for note in _warnings(incomplete.get("warnings", [])):
             st.warning(note)
         with st.expander("Saved evidence from the incomplete final fit"):
             model_table(incomplete, "final")
@@ -375,8 +377,7 @@ def review_candidates(row, live):
     if "histogram" in row["config"]["profile"]:
         with st.expander("Response distribution and group counts"):
             show_distribution(row["config"]["profile"])
-    notes = result.get("warnings", [])
-    for note in ([notes] if isinstance(notes, str) else notes):
+    for note in _warnings(result.get("warnings", [])):
         st.caption(note)
     if not options:
         st.error("No candidate has complete diagnostic evidence and numerical validity. Revise the model plan before continuing.")
@@ -451,8 +452,7 @@ def workspace(run_id):
     if view not in range(6) or not stages[view]["available"]:
         view = position
         st.session_state[key] = view
-    with store.connect() as con:
-        filename = con.execute("SELECT filename FROM stg_uploads WHERE upload_id=?", [row["upload_id"]]).fetchone()[0]
+    filename = row["filename"]
     profile = row["config"]["profile"]
     badge = "Export approved" if status == "approved" else stages[position]["status"]
     if row["provisional"]:

@@ -136,7 +136,7 @@ class Workflow(Store):
                     [str(uuid4()), run_id, attempt, event, detail])
 
     def _row(self, con, run_id):
-        cursor = con.execute("SELECT * FROM workflow_runs WHERE run_id=?", [run_id])
+        cursor = con.execute("SELECT r.*, u.filename FROM workflow_runs r JOIN stg_uploads u USING(upload_id) WHERE r.run_id=?", [run_id])
         values = cursor.fetchone()
         if not values:
             raise ValueError("Analysis revision not found.")
@@ -391,9 +391,11 @@ class Workflow(Store):
 
     def heartbeat(self, run_id, attempt):
         with self.connect() as con:
-            row = self._row(con, run_id)
+            row = con.execute("SELECT status, active_attempt FROM workflow_runs WHERE run_id=?", [run_id]).fetchone()
+            if not row:
+                return True
             con.execute("UPDATE workflow_attempts SET heartbeat_at=CURRENT_TIMESTAMP WHERE attempt_id=? AND status='running'", [attempt])
-            return row["status"] not in {"screening_running", "final_running", "refit_running"} or row["active_attempt"] != attempt
+            return row[0] not in {"screening_running", "final_running", "refit_running"} or row[1] != attempt
 
     def event(self, run_id, attempt, event, detail):
         with self.connect() as con:
@@ -536,10 +538,9 @@ class Workflow(Store):
                 if final.get("methods_text"):
                     bundle.writestr("methods.txt", final["methods_text"])
                 if figure_id:
-                    from pipeline.figures import checksum
                     saved = con.execute("SELECT manifest,directory FROM workflow_figures WHERE run_id=? AND figure_id=?", [run_id, figure_id]).fetchone()
                     selected = dict(manifest=json.loads(saved[0]), directory=saved[1]) if saved else None
-                    if not selected or selected["manifest"]["result_sha256"] != checksum(final):
+                    if not selected or selected["manifest"]["result_sha256"] != digest(final):
                         raise ValueError("Figure version is missing or belongs to different results.")
                     folder = self.directory / selected["directory"]
                     for name, sha in selected["manifest"]["files"].items():

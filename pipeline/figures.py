@@ -10,13 +10,10 @@ import subprocess
 from uuid import uuid4
 import polars as pl
 from pipeline.reporting import format_p_value
+from pipeline.workflow import digest as checksum
 
 ROOT = Path(__file__).resolve().parents[1]
 PALETTE = ['#1F6FB4', '#E03A32']
-
-
-def checksum(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
 def build_spec(frame, result, settings):

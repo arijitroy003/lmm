@@ -7,7 +7,6 @@ data_store
 logs
 *.egg-info
 
-M_wrapping_LMM.csv
 input_dataset_context
 examples/*.xlsx
 examples/analysis-*

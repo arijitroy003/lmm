@@ -128,18 +128,6 @@ def test_engine_missing_and_timeout(raw, monkeypatch):
 @pytest.mark.skipif(shutil.which("Rscript") is None, reason="R is not installed")
 @pytest.mark.parametrize("outcome", ["continuous", "discrete"])
 def test_real_r_models(outcome):
-    import random
-    rng = random.Random(35)
-    rows = []
-    for mouse in range(30):
-        intercept = rng.gauss(0, 3)
-        for tx in ("a", "b"):
-            for _ in range(4):
-                value = 30 + intercept + (5 if tx == "b" else 0) + rng.gauss(0, 1.5)
-                if outcome == "discrete":
-                    value = int(rng.gammavariate(1.5, max(value, 1) / 1.5))
-                rows.append((mouse, tx, value))
-    raw = pl.DataFrame(rows, schema=["mouse", "tx", "value"], orient="row")
     from protocol3_data import prepared
     result = run_models(prepared("Gaussian_LMM" if outcome == "continuous" else "NegBinomial_GLMM"), simulations=250)
     assert result["status"] == "completed"
@@ -167,7 +155,6 @@ def test_noncompleted_status_is_preserved(raw, tmp_path):
 
 
 def test_engine_protocol_with_spaces(raw, tmp_path, monkeypatch):
-    from pathlib import Path
     prepared = prepare(raw, "mouse", "tx", "value")
     monkeypatch.setattr("pipeline.engine.shutil.which", lambda _: "/path with spaces/Rscript")
     def fake_run(args, **kwargs):

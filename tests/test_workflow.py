@@ -355,3 +355,15 @@ def test_background_worker_is_exclusive_and_cancellable(workflow):
         assert replacement.error is None
     finally:
         replacement.stop()
+
+
+def test_heartbeat_signals_cancellation_and_updates_timestamp(workflow):
+    w = workflow; rid = create(w); approve(w, rid, 1); approve(w, rid, 2)
+    row, attempt, stage, folder = w.claim()
+    assert not w.heartbeat(rid, attempt)
+    with w.connect() as con:
+        ts = con.execute("SELECT heartbeat_at FROM workflow_attempts WHERE attempt_id=?", [attempt]).fetchone()[0]
+        assert ts is not None
+    w.cancel(rid)
+    assert w.heartbeat(rid, attempt)
+    assert w.heartbeat(rid, "nonexistent-attempt")
