@@ -1,8 +1,10 @@
 # Documentation
 
 - [Getting started and operating the workbench](../README.md)
+- [Statistical methods and safeguards](statistical-methods.md)
 - [Architecture and workflow boundaries](architecture.md)
 - [Validation and local release evidence](validation.md)
+- [Local release history](release-history.md)
 - [Initial repository import](repository-import.md)
 
 ## Source specifications
