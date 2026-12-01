@@ -1,0 +1,24 @@
+name: Live Deployment & Tailscale Check
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Streamlit health endpoint via Tailscale Funnel
+        run: |
+          status=$(curl -fsS --max-time 15 "https://miniclawm4.polydactyl-pence.ts.net/_stcore/health")
+          echo "Health response: $status"
+          test "$status" = "ok"
+
+      - name: Check website HTTP 200
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "https://miniclawm4.polydactyl-pence.ts.net/")
+          echo "HTTP status: $code"
+          test "$code" = "200"
