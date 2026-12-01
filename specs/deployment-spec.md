@@ -61,6 +61,9 @@ Keep secrets out of Git, logs, examples, and shell history.
   with Serve permission and HTTPS available. Automation installs only the private
   `https://<host-tailnet-name>:8443` route to `http://127.0.0.1:8502`. It rejects Funnel
   on that staging port or a conflicting existing handler; production port 443 is untouched.
+- Source extraction uses normal readable application permissions, separately from the
+  private backup umask. A candidate-image check confirms the non-root user can read
+  application files before any running staging container is stopped.
 - Builds retain visible Actions logs. Before cutover, staging waits up to 30 minutes for
   queued/running analyses and figure attempts, then stops the old container and checks
   again for raced work. Unknown/locked activity fails closed. Source, a rollback image,
