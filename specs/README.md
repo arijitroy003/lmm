@@ -22,7 +22,9 @@ routes implementation and verification work.
 
 ## Status and ownership
 
-The specs describe code inspected at `171896afac3227f5c80b0f23c62c8cf8b787a9a1`.
+Unless a spec records a newer change, these contracts describe code inspected at
+`171896afac3227f5c80b0f23c62c8cf8b787a9a1`. The deployment spec additionally covers
+automatic staging after successful main-push CI.
 That revision is the application baseline before these documentation-only commits;
 it is not a claim that the same version is running locally or in production.
 Each spec separates implemented contracts, gaps, and runtime verification limits.
@@ -45,7 +47,7 @@ Accepted user decisions, inspected code, tests, and historical reports may diffe
 the discrepancy and its scope; do not silently describe a desired feature as implemented.
 
 Examples of explicit gaps: retention has no automatic cleanup, quotas are creation-time
-UI checks, release automation has no drain/backup/rollback orchestration, and CI's Docker
+UI checks, production release automation has no drain/backup/rollback orchestration, and CI's Docker
 build is separate from real-R integration execution. Current runtime configuration is
 unverified unless checked for the task. Dated [validation](../docs/validation.md) stays intact.
 
