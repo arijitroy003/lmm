@@ -123,8 +123,8 @@ def test_figure_layers_and_all_brackets():
     p=prepared(groups=4); r=figure_result(4)
     spec=build_spec(p.frame,r,dict(order=['C4','C2','C1','C3'],labels={'C1':'Night\nrest','C2':'Day','C3':'Dusk','C4':'Dawn'}))
     assert len(spec['brackets'])==6
-    assert any('0.8' in x['label'] for x in spec['brackets'])
-    assert any('<0.0001' in x['label'] for x in spec['brackets'])
+    assert any(x['label']=='p = 0.80' for x in spec['brackets'])
+    assert any(x['label']=='p < 0.01' for x in spec['brackets'])
     assert len(spec['animal_means'])==120
     a=spec['animal_means'][0]
     assert a['Response']==pytest.approx(p.frame.filter((pl.col('Animal')==a['Animal'])&(pl.col('Condition')==a['Condition']))['Response'].mean())
@@ -135,7 +135,21 @@ def test_figure_layers_and_all_brackets():
     r['pairwise'].pop()
     with pytest.raises(ValueError,match='Every adjusted'):build_spec(p.frame,r,{})
     spec=build_spec(prepared().frame,figure_result(),{})
-    assert len(spec['brackets'])==1 and spec['brackets'][0]['label']=='p = 0.006812345678901'
+    assert len(spec['brackets'])==1 and spec['brackets'][0]['label']=='p = 0.01'
+
+
+@pytest.mark.parametrize('value,label', [
+    (.7721748961996916, 'p = 0.77'), (.0068, 'p = 0.01'),
+    (.0049, 'p < 0.01'), (.00001, 'p < 0.01'),
+    (0, 'p < 0.01'), (1, 'p = 1.00'), (.1, 'p = 0.10'),
+])
+def test_figure_p_labels_round_without_changing_results(value, label):
+    result=figure_result()
+    result['primary_test']['p_value']=value
+    spec=build_spec(prepared().frame,result,{})
+    assert spec['brackets'][0]['label']==label
+    assert spec['omnibus']==label
+    assert result['primary_test']['p_value']==value
 
 
 @pytest.mark.integration

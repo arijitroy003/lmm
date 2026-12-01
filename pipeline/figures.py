@@ -42,7 +42,10 @@ def build_spec(frame, result, settings):
     brackets = []
     def p_label(value):
         text = format_p_value(value)
-        return 'p ' + (text if text.startswith('<') else '= ' + text)
+        if text in {'Invalid', '—'}:
+            return 'p = ' + text
+        rounded = f'{float(value):.2f}'
+        return 'p < 0.01' if rounded == '0.00' else 'p = ' + rounded
     if len(levels) == 2:
         brackets.append(dict(group1=levels[0], group2=levels[1], label=p_label(result['primary_test']['p_value'])))
     else:

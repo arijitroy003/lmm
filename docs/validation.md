@@ -29,6 +29,17 @@ The latter is a local reconstruction, not a figure saved by the hosted app.
 Evidence remains in the ignored `logs/figure-preview-fix-20261201/` directory.
 Hosted preview verification after deployment remains outstanding.
 
+The local running app was subsequently patched and a failed saved run
+successfully generated a new PNG/PDF figure version through the UI. Database
+comparison confirmed unchanged model results, fit attempts, and approvals.
+
+Figure p-value labels now use two decimal places (for example, `p = 0.77`
+and `p = 0.01`). Values that would round to `0.00` display as `p < 0.01`.
+This applies to omnibus and pairwise figure annotations only; tables and
+numeric exports retain their existing precision rules. The follow-up passed
+37 targeted rendering, figure/version/export, and reporting tests. Existing
+immutable figures retain their labels; Generate preview creates a new version.
+
 ## Upload and start validation: 26 November 2026 (Asia/Kolkata)
 
 The Upload and start release passed **115 container tests, zero failures** in
