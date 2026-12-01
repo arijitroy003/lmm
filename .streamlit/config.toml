@@ -1,4 +1,6 @@
 [server]
 maxUploadSize = 200
+[client]
+toolbarMode = "viewer"
 [theme]
 primaryColor = "#087F8C"
