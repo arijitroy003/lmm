@@ -49,6 +49,14 @@ Keep secrets out of Git, logs, examples, and shell history.
   `lmm-stage`; only `lmm_pipeline_stage` is built/started, with `--no-deps --no-build`
   at cutover. Data, logs, and optional `.env` stay under `~/deployments/lmm-stage/`.
   Existing unmanaged port/store assignments are rejected instead of silently replaced.
+- One-time migration of an existing Compose staging service requires repository variable
+  `STAGING_ADOPT_EXISTING=true`. It accepts only `lmm_pipeline_stage` on 8502 with its
+  own `data_store_stage`/`logs_stage` under the recorded Compose directory, rejects
+  shared data mounts, waits for work, and copies stopped state into an empty managed
+  store (or reuses it when already at the managed location). A consistent backup and
+  the original container remain available; failure restarts
+  the original container. Clear the variable after a successful migration. Normal
+  deployments never adopt an arbitrary service or overwrite a nonempty destination.
 - The runner user must already have Docker/Compose access and a signed-in Tailscale CLI
   with Serve permission and HTTPS available. Automation installs only the private
   `https://<host-tailnet-name>:8443` route to `http://127.0.0.1:8502`. It rejects Funnel
