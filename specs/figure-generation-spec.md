@@ -1,10 +1,16 @@
 # Figure generation specification
 
-- Version: 1.0
+- Version: 1.1
 - Updated: 1 December 2026
 - Status: Documents the implemented behavior, including two-decimal figure p-values.
+- Inspected source revision: `171896afac3227f5c80b0f23c62c8cf8b787a9a1`.
 
 ## Purpose and implementation boundaries
+
+Read this when changing plot layers, layout, labels, settings, or renderer artifacts.
+This owns the figure algorithm. [Reporting/export](reporting-export-spec.md) owns the
+approved bundle and table precision; [persistence](persistence-provenance-spec.md) owns
+statistical revision integrity; [UX](ux-spec.md) owns the surrounding review interaction.
 
 Create a publication figure from retained observations and persisted final-model
 results. Figure generation is a presentation operation within Results review.
@@ -33,7 +39,7 @@ The renderer receives only these columns:
 | Column | Meaning |
 | --- | --- |
 | `Animal` | Animal identifier, preserved as text |
-| `Condition` | Original condition identifier, preserved as text |
+| `Condition` | Retained analysis condition identifier after configured recoding, preserved as text |
 | `Response` | Numeric response on the declared presentation scale |
 
 Section and FOV identifiers have already been validated by preprocessing.
@@ -146,8 +152,9 @@ missing and invalid values; the figure formatter preserves these as `p = —`
 and `p = Invalid` instead of fabricating a number. Completed analysis results
 are expected to contain valid tests.
 
-This rule applies only to figure annotations. Analysis tables retain their
-existing precision policy and numeric JSON/CSV exports remain unrounded.
+This rule applies only to figure annotations. Analysis tables use the
+[reporting precision policy](reporting-export-spec.md#presentation-and-precision-contracts);
+numeric JSON/CSV exports remain unrounded.
 
 ## Deterministic layout
 
@@ -250,6 +257,14 @@ New UUIDs and timestamps deliberately differ. PDF metadata and environment
 differences may also change file bytes. Deterministic visual generation does
 not imply byte-identical artifacts across versions or environments. File
 checksums verify each saved artifact's integrity, not cross-run equivalence.
+
+### Compatibility and known gaps
+
+Earlier immutable figures keep their original labels and renderer provenance.
+Generate preview creates a new version; reading an old figure does not upgrade it.
+Historical browser validation is dated evidence, not proof of the current hosted
+renderer. Automatic font-metric collision avoidance, complete dependency/font
+capture, and automatic recovery of interrupted render attempts are not implemented.
 
 ## Verification coverage
 
