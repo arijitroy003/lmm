@@ -1,65 +1,53 @@
 # Architecture
 
+The workbench combines a Streamlit review UI, Polars preprocessing, DuckDB persistence,
+and R fitting/rendering subprocesses. Detailed contracts live in the
+[specification index](../specs/README.md); this page is an architectural map.
+
 ## Components
 
-| Component | Responsibility |
+| Component | Owning contract |
 | --- | --- |
-| `app.py`, `pipeline/review_ui.py` | Six-stage Streamlit workspace, read-only navigation and evidence panels |
-| `pipeline/intake_ui.py` | Named-column suggestions, explicit response type, validation feedback and user-triggered Start |
-| `pipeline/preprocessing.py` | Polars ingestion, hierarchy validation, retained/excluded source-row decisions and sampling profiles |
-| `pipeline/storage.py`, `db/schema.sql` | DuckDB persistence and additive schema migrations |
-| `pipeline/workflow.py` | Immutable revisions, checksum-bound approvals, exact candidates, retries and exports |
-| `pipeline/worker.py`, `pipeline/engine.py` | Exclusive worker, subprocess execution, heartbeat, cancellation and engine provenance |
-| `r/analysis.R`, `r/protocol.R`, `r/inference.R` | Candidate fits, diagnostics, ML/REML separation and family-specific inference |
-| `pipeline/figures.py`, `r/figure.R` | Persisted-result figure rendering and immutable figure versions |
-| `pipeline/reporting.py` | Readable p-value display without rounding numeric exports |
-| `pipeline/__main__.py` | One-shot CLI; separate from the gated UI approval chain |
+| `app.py`, `pipeline/intake_ui.py`, `pipeline/review_ui.py` | [UX](../specs/ux-spec.md) |
+| `db/auth.py`, `pipeline/admin_ui.py` | [User management](../specs/user-management-spec.md) |
+| `pipeline/preprocessing.py`, `pipeline/__main__.py` | [Data transformation](../specs/data-transformation-spec.md) |
+| `r/analysis.R`, `r/protocol.R`, `r/inference.R` | [Statistical analysis](../specs/statistical-analysis-spec.md) |
+| `pipeline/workflow.py`, `pipeline/worker.py`, `pipeline/engine.py` | [Workflow execution](../specs/workflow-execution-spec.md) |
+| `pipeline/storage.py`, `db/schema.sql` | [Persistence and provenance](../specs/persistence-provenance-spec.md) |
+| `pipeline/reporting.py`, workflow export | [Reporting/export](../specs/reporting-export-spec.md) |
+| `pipeline/figures.py`, `r/figure.R` | [Figure generation](../specs/figure-generation-spec.md) |
+| Docker, Compose, GitHub workflows | [Deployment](../specs/deployment-spec.md) |
 
 ## Workflow and authorization
 
-New UI analyses follow:
+Upload and start combines the first two review decisions and queues screening.
+Candidate review authorizes an exact model before final inference. Results review
+contains figure creation and final approval for export. Navigation only displays
+evidence. The one-shot CLI is separate from the guided approval chain.
 
-1. Upload a file, confirm the response type and resolve any unknown mappings.
-2. **Upload and start** saves an immutable revision, accepts the validated data
-   and displayed plan, records Gates 1 and 2, and queues candidate screening.
-3. **Candidate review** requires an explicit model choice/Proceed before final
-   inference. Removing Section is a separate explicit refit action here.
-4. **Results review** includes figures and requires Proceed before export.
-
-Uploading a file, opening a saved revision or navigating to completed stages
-never authorizes execution. Historical revisions paused at data or plan review
-retain their separate Proceed controls. Bootstrap runs within Final inference;
-figures remain within Results review. No seventh stage is added.
+The workflow contract defines authorization and recovery; statistics defines eligibility;
+persistence binds decisions to retained data, candidate checkpoints, and engine identity.
+Presentation changes are tracked separately from statistical revisions.
 
 ## Statistical safeguards
 
-The default formula is `Response ~ Condition + (1 | Animal/Section)`. Data must
-identify Animal, Section, FOV, Condition and Response, or successes/trials.
-Section identity is scoped to Animal, and each Animal–Section–FOV observation
-must be unique. Missing hierarchy is not invented. Bounds and denominators are
-validated, and exclusions require an explicit drop policy.
-
-Gaussian candidates are screened under ML and finalized under REML. Gaussian
-omnibus inference uses the lmerTest Type III F-test with Satterthwaite degrees
-of freedom. GLMM inference compares full and null models on identical retained
-observations. Optional null parametric bootstrap remains incomplete if requested
-replicates fail or execution stops. Final fitting never silently changes the
-approved random-effect structure.
-
-Candidate IDs bind family, formula, structure, attempt and checkpoint checksum.
-Figure versions reference saved results and never refit models. Presentation
-code is kept outside the statistical engine fingerprint.
+The [statistical contract](../specs/statistical-analysis-spec.md) owns ML/REML separation,
+family-specific inference, diagnostic eligibility, and explicit structural refits. Figures
+consume saved inference and never fit models. Historical evidence retains its original method.
 
 ## Local data and deployment
 
-Only the local host can access the Compose port by default. The application is
-not an authenticated multi-user service. `data_store/` and `logs/` are local
-bind mounts and are excluded from Git, along with uploaded datasets, exports,
-credentials and local agent state. The repository includes synthetic Protocol 3
-fixtures and the source specifications.
+The application supports authenticated researcher/admin accounts and per-user stores.
+Unconfigured local shared mode is also supported unless authentication is required.
+Account retention metadata does not implement automatic cleanup. Access rules and
+quota limitations are documented in the user management spec.
 
-Back up the complete data store with the application stopped. Before replacing
-the image, wait for active analyses to finish, retain the existing image and
-matching data backup, and verify HTTP/container health and saved evidence after
-restart. A rebuilt image can resolve different Python/R package versions; do not
-assume an unchanged engine fingerprint merely because the source is unchanged.
+Compose binds host loopback ports and local data/log directories. Tailscale routing,
+production runner settings, and the actually served image require separate verification.
+A checked-in configuration or successful build does not establish a deployed version.
+Consult the deployment contract for backup, rollout, health checks, and rollback.
+
+## Evidence
+
+[Validation](validation.md) and [release history](release-history.md) retain dated checks
+and coverage limits. They are historical evidence, not current environment assertions.

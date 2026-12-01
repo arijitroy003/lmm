@@ -1,6 +1,60 @@
 # Validation
 
-## Latest local validation: 26 November 2026 (Asia/Kolkata)
+## Specification organization: 1 December 2026 (Asia/Kolkata)
+
+The documentation contracts were inspected against source revision
+`171896afac3227f5c80b0f23c62c8cf8b787a9a1`, before the documentation-only commits.
+The [specification index](../specs/README.md) now routes nine domain contracts, and
+[AGENTS.md](../AGENTS.md) provides development and delivery guidance.
+
+Verification covered relative links/heading anchors, Markdown fences/whitespace,
+named test references, source entrypoints, commands, ownership across the analysis
+flow, and the documentation-only diff. Existing protocol and historical release
+documents were retained. No statistical analyses, application tests, builds, restarts,
+or deployments were performed for this documentation update. The results below remain
+dated evidence from earlier work, not fresh validation of the current runtime.
+
+## Figure preview fix: 1 December 2026 (Asia/Kolkata)
+
+The complete current suite passed **133 container tests, zero failures** in
+190.54 seconds with real R enabled. Current source was mounted read-only into
+the existing R-enabled container image; this was not a production deployment.
+
+A live Tailscale UI run with the S100B percentage workbook exercised upload,
+column mapping, Gaussian/beta screening, exact-candidate approval, Gaussian
+REML final inference, and export approval. It retained all 115 observations
+across 8 animals and 35 sections. Preview generation reproduced
+`scale_color_manual(): Continuous value supplied to a discrete scale` for
+condition labels `0` and `1`. The statistical results remained accessible.
+The browser download event timed out, so ZIP download contents were not verified
+in this pass.
+
+The renderer now reads Animal and Condition as character identifiers and
+preserves literal `NA` labels. Regression cases cover numeric labels, leading
+zeros, boolean-like labels, NA-like labels, ordinary text, and four groups.
+They check group positions, colors, violin groups, identifier preservation,
+and successful PNG/PDF output. All six cases failed before the fix and passed
+afterward. Existing figure/version/export tests also passed.
+
+The fixed renderer successfully rendered both a previously failed saved input
+and the S100B observations with the exact final estimates transcribed from the
+live results table. No statistical model was refitted for either rendering.
+The latter is a local reconstruction, not a figure saved by the hosted app.
+Evidence remains in the ignored `logs/figure-preview-fix-20261201/` directory.
+Hosted preview verification after deployment remains outstanding.
+
+The local running app was subsequently patched and a failed saved run
+successfully generated a new PNG/PDF figure version through the UI. Database
+comparison confirmed unchanged model results, fit attempts, and approvals.
+
+Figure p-value labels now use two decimal places (for example, `p = 0.77`
+and `p = 0.01`). Values that would round to `0.00` display as `p < 0.01`.
+This applies to omnibus and pairwise figure annotations only; tables and
+numeric exports retain their existing precision rules. The follow-up passed
+37 targeted rendering, figure/version/export, and reporting tests. Existing
+immutable figures retain their labels; Generate preview creates a new version.
+
+## Upload and start validation: 26 November 2026 (Asia/Kolkata)
 
 The Upload and start release passed **115 container tests, zero failures** in
 202.54 seconds, including real R integration tests. Sixteen focused UI/gate

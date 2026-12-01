@@ -1,7 +1,12 @@
 suppressPackageStartupMessages(library(ggplot2))
 args <- commandArgs(trailingOnly=TRUE); folder <- args[1]
 s <- jsonlite::fromJSON(file.path(folder,"spec.json"))
-d <- read.csv(file.path(folder,"observations.csv"), stringsAsFactors=FALSE)
+# These are identifiers, even when their labels look like numbers, booleans,
+# or R's NA marker. CSV type inference can otherwise break discrete colours
+# or silently merge/drop groups such as "01", "1", and "NA".
+d <- read.csv(file.path(folder,"observations.csv"), stringsAsFactors=FALSE,
+              colClasses=c(Animal="character",Condition="character",Response="numeric"),
+              na.strings=character())
 position <- function(x) match(x,s$order)
 d$x <- position(d$Condition)-.22
 a <- s$animal_means; a$x <- position(a$Condition)-.22

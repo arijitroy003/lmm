@@ -1,37 +1,45 @@
 # Statistical methods and protocol
 
-[Back to the README](../README.md)
+[Back to the README](../README.md) · [Detailed specification index](../specs/README.md)
 
 ## Data and model rules
 
-- Accept CSV, XLS/XLSX (first worksheet), and Parquet up to 200 MiB. Preserve original bytes plus raw and processed Parquet. Reject normalized name collisions. IDs become categorical labels; Excel numeric IDs cannot preserve formatting-only leading zeros.
-- Missing IDs, nonnumeric responses, NaN, and infinity are rejected unless row dropping is explicitly selected. All candidates use identical complete observations. Counts must be nonnegative integers. The UI requires an explicit response type; the CLI also supports auto-detection. Integer-valued continuous measurements must be declared continuous when using CLI auto-detection.
-- Require at least two treatment levels and two subjects, repeated observations, and a varying response. These checks cannot establish that the experimental design supports causal inference.
-- Continuous: compare Gaussian ML with Gamma/log ML when every response is strictly positive. Prefer Gaussian when its diagnostic tests pass; otherwise suggest a candidate with passing tests, using AIC to rank equally acceptable candidates. Review the histogram and diagnostic plots before confirming the model; positive responses alone do not favor Gamma. Refit a selected Gaussian using REML. Screening and final fits are separately recorded. Do not compare final REML AIC with ML AIC.
-- Counts: always fit both Poisson/log and negative binomial 2/log. Prefer Poisson when diagnostic tests pass; otherwise consider diagnostic improvement and AIC. Review dispersion and residual plots before confirming the model. Underdispersion alone is not evidence for NB2. The unconditional sample variance/mean > 1.25 is only a profiling hint, because subject and treatment effects can also increase that ratio.
-- Exclude nonconverged fits, non-positive-definite Hessians, nonfinite AIC, and incomplete diagnostic evidence from selection. Singular fits are recorded; lme4 convergence messages can also exclude a candidate. If no candidate is eligible, preserve evidence and return no inference. If candidates are numerically valid but all fail diagnostic tests, display a provisional AIC-ranked suggestion with warnings; the reviewer may choose an eligible alternative. No skewness or AIC-difference cutoff is invented for the protocol’s qualitative guidance.
-- Simulate DHARMa residuals for each candidate and final Gaussian refit, recording uniformity, two-sided dispersion, one-sided overdispersion, and outlier tests. `overall_pass` means no test rejected at .05; it is not proof of model adequacy. Failed diagnostic screens produce provisional-inference warnings rather than silently substituting a model. Simulation settings and package versions are included in JSON.
-- Explicit percentages/proportions: normalize to [0,1], fit Gaussian and beta (ordered beta when endpoints occur). Gaussian preference requires acceptable diagnostics, conditional predictions and 95% EMM intervals within bounds, and no more than 10% of observations at ≤0.05 or ≥0.95. Otherwise recommend an eligible beta-family alternative, preserving reviewer choice. No shared cross-family AIC ranking is shown for bounded outcomes.
-- Successes/trials: validate integer counts, positive unequal denominators and 0 ≤ successes ≤ trials; fit beta-binomial. Stored and plotted response values retain the declared proportion/percent scale.
-- Set sum contrasts before fitting. Gaussian uses the lmerTest Type III F-test with explicit Satterthwaite degrees of freedom for both ANOVA and EMMs/contrasts. GLMM primary inference is the full-versus-null Condition LRT with identical data, family and random structure.
-- Optional GLMM bootstrap simulates under the null and refits both models, reporting `(exceedances+1)/(replicates+1)`, Monte Carlo SE and a binomial interval. It is off by default. A failure, timeout or interruption leaves bootstrap incomplete and retryable; it never becomes completed LRT inference. Successful bootstrap becomes primary, with LRT retained.
-- Two conditions require omnibus results and EMMs, with no pairwise table. More conditions require all Tukey-adjusted comparisons. Log-link contrasts are ratios, beta-family contrasts odds ratios, or explicitly requested additive response differences. Pairwise GLMM tests are separately labelled Wald tests, even when the omnibus is bootstrapped. EMMs condition on zero random effects.
+Protocol 3 models Condition with sections nested in animals. The response type determines
+candidate families. Review separates numerical eligibility, diagnostic warnings, model
+recommendation, and the user's exact-candidate approval. Gaussian screening uses ML and
+final fitting uses REML. Gaussian inference uses Satterthwaite; GLMM omnibus inference
+uses a full-versus-null LRT or an explicitly requested completed null bootstrap.
 
-The app intentionally does not infer offsets/exposure, zero inflation, random slopes, additional covariates, or longitudinal correlation structures. Count rates with unequal exposures need an extended model specification. AIC selection and post-selection inference require scientific review.
+The [statistical analysis contract](../specs/statistical-analysis-spec.md) owns formulas,
+families, diagnostics, bounded-response checks, Section-refit criteria, inference, EMMs,
+and contrasts. Read it before changing statistical behavior.
+
+## Related contracts
+
+- [Data transformation](../specs/data-transformation-spec.md): hierarchy, retained sample,
+  exclusions, count denominators, scale conversion, and CLI/UI differences.
+- [Workflow execution](../specs/workflow-execution-spec.md): approvals, exact checkpoints,
+  explicit refits, bootstrap execution, interruption, and retries.
+- [Persistence/provenance](../specs/persistence-provenance-spec.md): immutable revisions,
+  evidence integrity, engine identity, and historical compatibility.
+- [Reporting/export](../specs/reporting-export-spec.md): methods text, table precision,
+  provisional warnings, and approved bundles.
+- [Figure generation](../specs/figure-generation-spec.md): retained FOV violins,
+  animal-condition means, EMM ±1 SE bars, brackets, and immutable PNG/PDF artifacts.
 
 ## Updated RG protocol
 
-Sources: [Protocol 3](RG_LMM_Protocol_3.docx) and the [figure specification](script_violin_bar_chart.docx); protocol `rg-3`, results/configuration contract 3. Companion script functionality is implemented in `r/analysis.R`, `r/inference.R`, and `r/figure.R`.
+[Protocol 3](RG_LMM_Protocol_3.docx) and the [figure source document](script_violin_bar_chart.docx)
+remain the source requirements. Companion scripts were unavailable; application helpers
+recreate the required functionality. Where older Wald examples conflict with Protocol 3's
+GLMM guidance, implemented primary inference follows LRT/bootstrap. Historical runs keep
+their original methods and provenance; they are not relabelled as newer inference.
 
-New runs require Animal, Section, FOV, Condition and Response or successes/trials. Composite Animal–Section–FOV identifiers must be unique. Exclusions are calculated once by preprocessing and persisted with source-row references. Original input bytes, column names, mappings, units and hierarchy summaries remain available. Mapping or scale changes invalidate carried data approval.
+Accepted presentation decisions distinguish full-precision table/export values from
+rounded figure annotations. Exact rules and implementation gaps belong to their owning
+specs. [Validation](validation.md) records dated checks, including real-R and browser
+coverage; a documentation update does not imply another statistical validation run.
 
-Candidate IDs bind family, formula, random structure, attempt and checkpoint checksum. **Refit without section** is available only when Section SD is negligible (1e-4 relative to Gaussian residual SD, or 1e-4 on the GLMM link scale) while Animal remains non-negligible. It is an explicit sub-operation of Candidate review; it appends evidence without erasing the original. Gate 3 approves the exact candidate. New structural problems in the final fit block progression; Animal is never removed automatically.
-
-Results review includes the publication figure builder: retained FOV violins, one arithmetic mean per animal and condition, outline EMM bars with ±1 SE. Two groups use the primary omnibus p-value bracket; larger designs show the omnibus separately and all adjusted pairwise brackets, including nonsignificant comparisons. Axis titles/units, multiline group labels, order, colors and an optional maximum are editable. Limits that hide observations, uncertainty or brackets are rejected. Figures use at least 3.6 inches square, PNG at 300 dpi and vector PDF.
-
-Figure versions are immutable and separate from statistical revisions. Changing presentation regenerates figures only; it neither refits models nor resets approvals. Failed figure attempts persist and can be retried. The selected version, settings, result checksum, renderer hash and timestamp are included in the Gate 4 approved bundle. JSON/CSV numeric exports remain unrounded.
-
-The six-stage navigator, completed-stage read-only views and Compact/Comfortable spacing remain. New analyses combine the first two decisions into Upload and start; candidate and results approvals remain explicit. Bootstrap stays in Final inference; figure creation stays in Results review. Historical Mouse/TX results, family-only choices and ANOVA tables remain readable with original provenance, but new protocol execution requires a new revision.
-
-
-Method references: [glmmTMB fit diagnostics](https://glmmtmb.github.io/glmmTMB/articles/troubleshooting.html), [DHARMa reference](https://www.stat.ethz.ch/CRAN/web/packages/DHARMa/refman/DHARMa.html), and [emmeans transformations](https://rvlenth.github.io/emmeans/articles/transformations.html).
+Method references: [glmmTMB fit diagnostics](https://glmmtmb.github.io/glmmTMB/articles/troubleshooting.html),
+[DHARMa reference](https://www.stat.ethz.ch/CRAN/web/packages/DHARMa/refman/DHARMa.html),
+and [emmeans transformations](https://rvlenth.github.io/emmeans/articles/transformations.html).
