@@ -41,13 +41,19 @@ Open **[localhost:8501](http://localhost:8501)**. The first build compiles R pac
 | Follow application logs | `docker compose logs -f` |
 | Stop Production / Staging | `make stop` / `make stop-stage` |
 
-### Multi-User Auth, Stage/Prod & Tailscale
+### Accounts and environments
 
-When users are configured in `data_store/users.json` (or via `.env` `USER_<NAME>_PASSWORD` entries), the app enforces salted PBKDF2-HMAC-SHA256 authentication and isolates each user's DuckDB store and runs under `data_store/users/<username>/`.
+Configured users log in to isolated workspaces. Admins manage accounts, quotas,
+maintenance, audit records, and workspace purges. Retention days are stored metadata;
+automatic retention cleanup is not implemented. Quotas block new UI analyses when
+usage reaches the limit, rather than enforcing a hard limit on every write.
+See the [user management contract](specs/user-management-spec.md) for setup and limits.
 
-* **Admin Portal**: Accounts with `role: "admin"` can manage users, enforce per-user storage quotas and retention policies, purge user workspaces, toggle maintenance mode, and inspect `data_store/audit.jsonl`.
-* **Production (`main`)**: Runs on `127.0.0.1:8501` with `./data_store`, exposed over HTTPS via `tailscale funnel --bg 8501`.
-* **Staging (`stage`)**: Runs on `127.0.0.1:8502` with an isolated `./data_store_stage`, exposed privately to your tailnet via `tailscale serve --https=8443 --bg 8502`.
+Compose names the normal service “Production” (8501) and provides an isolated staging
+service (8502). These commands run the current checkout; service names do not establish
+which revision is deployed. Tailscale Serve is private to the tailnet; Funnel makes an
+endpoint publicly reachable. Neither is enabled by Compose itself. See the
+[deployment contract](specs/deployment-spec.md) before configuring access or releases.
 
 <details>
 <summary>Native installation without Docker</summary>
@@ -132,7 +138,9 @@ Changing labels, colours, or axis titles creates a new figure version without re
 
 ## Data requirements
 
-Accepts **CSV, XLS/XLSX, and Parquet up to 200 MiB**. Excel imports use the first worksheet. Column selectors use normalized snake_case names.
+Accepts **CSV, XLS/XLSX, and Parquet up to 200 MiB**. Excel imports use the first worksheet. Column selectors use normalized snake_case names. The
+[data transformation specification](specs/data-transformation-spec.md) owns the detailed
+validation, exclusion, recoding, and CLI rules.
 
 - Map **Animal, Section, FOV, Condition, and Response**, or successes/trials instead of Response. Unknown or ambiguous mappings require a choice.
 - Each **Animal–Section–FOV** combination must be unique. Section IDs may repeat across animals, and FOV IDs may repeat across sections.
@@ -143,18 +151,14 @@ Accepts **CSV, XLS/XLSX, and Parquet up to 200 MiB**. Excel imports use the firs
 
 ## Models and safeguards
 
-| Response type | Candidate families |
-| --- | --- |
-| Continuous | Gaussian; Gamma when strictly positive |
-| Count | Poisson and negative binomial 2 |
-| Percentage or proportion | Gaussian and beta; ordered beta replaces beta when endpoints occur |
-| Successes / trials | Beta-binomial |
+The [statistical analysis specification](specs/statistical-analysis-spec.md) defines
+candidate families, nested effects, diagnostics, ML screening/REML final fitting,
+Satterthwaite/LRT/bootstrap inference, and explicit Section refits. Numerical failures
+block progression; diagnostic warnings remain attached to provisional results.
 
-Gaussian screening uses **ML** and final fitting uses **REML**, with Satterthwaite inference. GLMMs use a full-versus-null **likelihood-ratio test**, or optional null parametric bootstrap. Bootstrap is off by default; a requested but incomplete bootstrap is never presented as completed inference.
-
-Numerical failures block progression. Diagnostic warnings remain attached to provisional results. Removing Section requires an explicit **Refit without section** action when eligible; Animal is never removed automatically. Candidate approvals bind to the exact saved model and checkpoint.
-
-Numeric JSON/CSV exports retain full precision. Readable p-values show the stored number from `0.0001` through `1`, and `<0.0001` below that threshold. See [statistical methods](docs/statistical-methods.md) for bounded-family recommendations, contrast scales, diagnostics, and model limitations.
+[Reporting/export](specs/reporting-export-spec.md) defines full-precision numeric
+exports and readable table p-values. The [figure specification](specs/figure-generation-spec.md)
+defines the separate two-decimal figure annotations and deterministic plot layers.
 
 ## Saved analyses and recovery
 
@@ -168,7 +172,9 @@ The six-stage navigator keeps completed evidence readable and future stages lock
 | `data_store/figures/` | Immutable figure versions and manifests |
 | `logs/` | Local build, validation, and operational artifacts |
 
-These local directories and uploaded datasets are excluded from Git. Back up the complete `data_store/` with the app stopped. Data or mapping revisions reset prior approvals; settings-only revisions may retain data approval when data and engine are unchanged.
+In authenticated mode, these analysis paths sit beneath `data_store/users/<username>/`.
+The base store separately holds account, governance, and audit files. These local
+directories and uploaded datasets are excluded from Git. Back up the complete `data_store/` with the app stopped. Data or mapping revisions reset prior approvals; settings-only revisions may retain data approval when data and engine are unchanged.
 
 Closing the browser does not stop a running fit. Use **Cancel** to stop execution. After an app restart, interrupted work requires an explicit retry; queued work can resume. Progress shows actual stages, events, and worker heartbeats.
 
@@ -188,23 +194,33 @@ The CLI performs a one-shot analysis; it does not create the guided approval cha
 ## Testing
 
 ```sh
-# Complete suite in the R-enabled container (build the image first)
-make test-container
+# Python and Streamlit UI checks in the development environment
+python -m pytest -q -m 'not integration'
 
-# Native environment
-python -m pytest -q
+# Real-R checks with R and all statistical/renderer packages installed
 python -m pytest -q -m integration
+
+# Full suite in an appropriately prepared environment
+python -m pytest -q
 ```
 
-R integration tests skip when R is absent; partial R dependency installations fail explicitly. The latest documented local release passed **115 tests on 26 November 2026**. See [validation evidence and limitations](docs/validation.md); this is a historical local result, not a current GitHub CI status.
+`make test-container` runs the suite using the configured Compose service and mounts;
+inspect those paths first and use isolated test stores. R tests skip when R is absent;
+partial dependency installations can fail. GitHub CI runs Python/UI checks and a Docker
+build, not the full real-R suite. The [validation record](docs/validation.md) contains
+dated local results, including the 1 December figure-preview checks; these are not a
+claim about current CI or production. Documentation changes do not require refitting.
 
-R is pinned by base-image digest, but Python/CRAN dependency resolutions are not fully locked. Preserve image digests and package provenance when reproducing an analysis.
+Python/CRAN resolutions are not fully locked. See [deployment](specs/deployment-spec.md)
+for dependency provenance and [AGENTS.md](AGENTS.md) for choosing verification checks.
 
 ## Documentation
 
 | Guide | Contents |
 | --- | --- |
-| [Statistical methods](docs/statistical-methods.md) | Data rules, diagnostics, inference, contrasts, and figures |
+| [Project specifications](specs/README.md) | Canonical contracts, source entrypoints, gaps, and tests |
+| [Agent guidance](AGENTS.md) | Task routing, invariants, development, and delivery rules |
+| [Statistical methods](docs/statistical-methods.md) | Method overview and source requirements |
 | [Architecture](docs/architecture.md) | Components, workflow boundaries, and persistence |
 | [Validation](docs/validation.md) | Test coverage, browser verification, and known limitations |
 | [Release history](docs/release-history.md) | Archived local deployment reports |

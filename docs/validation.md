@@ -1,5 +1,19 @@
 # Validation
 
+## Specification organization: 1 December 2026 (Asia/Kolkata)
+
+The documentation contracts were inspected against source revision
+`171896afac3227f5c80b0f23c62c8cf8b787a9a1`, before the documentation-only commits.
+The [specification index](../specs/README.md) now routes nine domain contracts, and
+[AGENTS.md](../AGENTS.md) provides development and delivery guidance.
+
+Verification covered relative links/heading anchors, Markdown fences/whitespace,
+named test references, source entrypoints, commands, ownership across the analysis
+flow, and the documentation-only diff. Existing protocol and historical release
+documents were retained. No statistical analyses, application tests, builds, restarts,
+or deployments were performed for this documentation update. The results below remain
+dated evidence from earlier work, not fresh validation of the current runtime.
+
 ## Figure preview fix: 1 December 2026 (Asia/Kolkata)
 
 The complete current suite passed **133 container tests, zero failures** in
