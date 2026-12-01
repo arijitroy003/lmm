@@ -16,6 +16,7 @@ COPY app.py ./
 COPY r ./r
 COPY db ./db
 COPY tests ./tests
+COPY scripts ./scripts
 COPY examples ./examples
 COPY .streamlit ./.streamlit
 RUN useradd -m -u 1000 user && mkdir -p /data && chown user:user /data /app
