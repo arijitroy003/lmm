@@ -1,0 +1,14 @@
+__pycache__
+*.pyc
+.git
+.gitignore
+*.duckdb
+*.duckdb.wal
+data_store/
+logs/
+.env
+.venv
+venv/
+*.egg-info
+.pytest_cache
+.mypy_cache

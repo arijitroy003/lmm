@@ -1,0 +1,19 @@
+services:
+  lmm_pipeline_app:
+    build: .
+    container_name: lmm_pipeline_app
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - ./data_store:/app/data_store
+      - ./logs:/app/logs
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - R_HOME=/usr/lib/R
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 4G
