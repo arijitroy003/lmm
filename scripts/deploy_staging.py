@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import time
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
@@ -70,14 +71,22 @@ def validate_serve(config, dns):
         raise RuntimeError("Tailscale port 8443 is occupied by a non-HTTPS service.")
 
 
-def stage_containers(containers, root):
+def stage_containers(containers, root, adopt=False):
     found = []
     for container in containers:
         labels = container["Config"].get("Labels") or {}
         owned = labels.get("com.docker.compose.project") == PROJECT and labels.get("com.docker.compose.service") == SERVICE
         published = any(p.get("HostPort") == "8502" for ports in container["NetworkSettings"].get("Ports", {}).values() for p in (ports or []))
         if published and not owned:
-            raise RuntimeError("Port 8502 belongs to an unmanaged container; migrate its store before deploying.")
+            if not adopt or labels.get("com.docker.compose.service") != SERVICE:
+                raise RuntimeError("Port 8502 belongs to an unmanaged container; migrate its store before deploying.")
+            mounts = {m["Destination"]: Path(m["Source"]).resolve() for m in container["Mounts"]}
+            working = Path(labels.get("com.docker.compose.project.working_dir", "/")).resolve()
+            if mounts.get("/data") != working / "data_store_stage" or mounts.get("/app/logs") != working / "logs_stage":
+                raise RuntimeError("Legacy staging must use its own data_store_stage/logs_stage directories.")
+            if any(m.get("Source") == str(mounts["/data"]) for other in containers if other["Id"] != container["Id"] for m in other["Mounts"]):
+                raise RuntimeError("Legacy staging shares its data mount with another container; refusing adoption.")
+            found.append(dict(container, legacy_root=str(working)))
         if owned:
             mounts = {m["Destination"]: Path(m["Source"]).resolve() for m in container["Mounts"]}
             if mounts.get("/data") != (root / "data_store_stage").resolve():
@@ -86,6 +95,28 @@ def stage_containers(containers, root):
     if len(found) > 1:
         raise RuntimeError("Multiple staging containers found; inspect the host before deploying.")
     return found[0] if found else None
+
+
+def import_legacy(source, root):
+    """Copy stopped staging state; never move/delete the original workspace."""
+    if source.resolve() == root.resolve():
+        return  # Already in the managed location: use the same store and back it up.
+    names = [name for name in ("data_store_stage", "logs_stage", ".env") if (source / name).exists()]
+    for name in names:
+        destination = root / name
+        if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
+            raise RuntimeError("Managed staging destination is not empty; refusing to overwrite it.")
+    temporary = Path(tempfile.mkdtemp(prefix="staging-import-", dir=root))
+    for name in names:
+        if (source / name).is_dir():
+            shutil.copytree(source / name, temporary / name, symlinks=True)
+        else:
+            shutil.copy2(source / name, temporary / name)
+    for name in names:
+        if (root / name).is_dir():
+            (root / name).rmdir()  # Only the empty destination checked above.
+        (temporary / name).rename(root / name)
+    temporary.rmdir()
 
 
 def compose(root, release, *args):
@@ -140,14 +171,20 @@ def deploy_locked(root, revision, repository, token):
     dns = status["Self"]["DNSName"].rstrip(".")
     validate_serve(json.loads(run(ts, "serve", "status", "--json")) or {}, dns)
     ids = run("docker", "ps", "-aq").split()
-    existing = stage_containers(json.loads(run("docker", "inspect", *ids)) if ids else [], root)
+    existing = stage_containers(json.loads(run("docker", "inspect", *ids)) if ids else [], root,
+                                adopt=os.environ.get("STAGING_ADOPT_EXISTING") == "true")
+    legacy = Path(existing["legacy_root"]) if existing and existing.get("legacy_root") else None
     current = root / "current.json"
     previous = json.loads(current.read_text()) if current.exists() else None
-    if existing and not previous:
+    if existing and not previous and not legacy:
         raise RuntimeError("Existing staging has no deployment manifest; migrate it explicitly before automation.")
+    if legacy and previous:
+        raise RuntimeError("Managed staging already has a manifest; refusing legacy adoption.")
+    if legacy:
+        print(f"Adopting existing staging from {legacy}; original files/container will be retained.", flush=True)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     rollback_image = None
-    if previous:
+    if existing or previous:
         rollback_image = f"lmm-stage:rollback-{timestamp}"
         run("docker", "tag", existing["Image"] if existing else previous["image"], rollback_image)
     release = root / "releases" / revision
@@ -188,7 +225,11 @@ def deploy_locked(root, revision, repository, token):
             run("docker", "stop", existing["Id"])
     backup = root / "backups" / timestamp
     backup.mkdir(parents=True)
+    imported = False
     try:
+        if legacy:
+            import_legacy(legacy, root)
+            imported = legacy.resolve() != root.resolve()
         # Catch work started between the last poll and stop before replacing the image.
         probe_image = existing["Image"] if existing else image
         data = root / "data_store_stage"
@@ -202,6 +243,12 @@ def deploy_locked(root, revision, repository, token):
                 if (root / name).exists():
                     tar.add(root / name, arcname=name)
     except Exception:
+        if legacy and imported:
+            abandoned = backup / "aborted-import"
+            abandoned.mkdir()
+            for name in ("data_store_stage", "logs_stage", ".env"):
+                if (root / name).exists():
+                    shutil.move(str(root / name), str(abandoned / name))
         if existing and existing["State"]["Running"]:
             run("docker", "start", existing["Id"])
         raise
@@ -236,8 +283,20 @@ def deploy_locked(root, revision, repository, token):
             health(TARGET)
         else:
             compose(root, release, "rm", "-f", SERVICE)
+            if legacy:
+                # Leave imported snapshots as evidence, but allow a clean retry from
+                # the original store after the old container is restored.
+                if legacy.resolve() != root.resolve():
+                    restored_import = backup / "restored-import"
+                    restored_import.mkdir()
+                    for name in ("data_store_stage", "logs_stage", ".env"):
+                        if (root / name).exists():
+                            shutil.move(str(root / name), str(restored_import / name))
+                run("docker", "start", existing["Id"])
+                health(TARGET)
         raise
-    manifest = {"revision": revision, "release": str(release), "image": image, "url": url, "backup": str(backup)}
+    manifest = {"revision": revision, "release": str(release), "image": image, "url": url, "backup": str(backup),
+                "legacy_source": str(legacy) if legacy else None}
     temp = root / "current.json.tmp"
     temp.write_text(json.dumps(manifest, indent=2))
     temp.replace(current)

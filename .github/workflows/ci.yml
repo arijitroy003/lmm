@@ -60,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STAGING_REVISION: ${{ github.sha }}
+          STAGING_ADOPT_EXISTING: ${{ vars.STAGING_ADOPT_EXISTING || 'false' }}
         run: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
           python3 scripts/deploy_staging.py "$STAGING_REVISION"

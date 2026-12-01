@@ -44,6 +44,32 @@ def test_foreign_stage_container_and_store_are_never_adopted(tmp_path):
         deploy.stage_containers([c], tmp_path)
 
 
+def test_legacy_adoption_is_explicit_and_copies_without_altering_original(tmp_path):
+    source = tmp_path / "legacy"
+    root = tmp_path / "managed"
+    (source / "data_store_stage").mkdir(parents=True)
+    (source / "logs_stage").mkdir()
+    (source / "data_store_stage" / "saved-run").write_text("preserved")
+    root.mkdir()
+    c = container(source, project="old-compose")
+    c["Config"]["Labels"]["com.docker.compose.project.working_dir"] = str(source)
+    c["Mounts"].append({"Destination": "/app/logs", "Source": str(source / "logs_stage")})
+    with pytest.raises(RuntimeError, match="unmanaged"):
+        deploy.stage_containers([c], root)
+    adopted = deploy.stage_containers([c], root, adopt=True)
+    assert adopted["legacy_root"] == str(source)
+    deploy.import_legacy(source, root)
+    assert (root / "data_store_stage" / "saved-run").read_text() == "preserved"
+    assert (source / "data_store_stage" / "saved-run").read_text() == "preserved"
+    deploy.import_legacy(source, source)
+    assert (source / "data_store_stage" / "saved-run").read_text() == "preserved"
+    with pytest.raises(RuntimeError, match="not empty"):
+        deploy.import_legacy(source, root)
+    shared = dict(c, Id="production-container")
+    with pytest.raises(RuntimeError, match="shares its data"):
+        deploy.stage_containers([c, shared], root, adopt=True)
+
+
 def test_superseded_commit_skips_without_touching_host(monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "test-token")
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
