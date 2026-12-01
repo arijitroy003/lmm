@@ -6,6 +6,9 @@ services:
     volumes:
       - ./data_store:/data
       - ./logs:/app/logs
+    env_file:
+      - path: .env
+        required: false
     environment:
       PYTHONUNBUFFERED: "1"
       DATA_STORE: "/data"
