@@ -12,12 +12,19 @@ from pipeline.figures import figure_builder
 from pipeline.intake_ui import upload_controls
 from pipeline.reporting import P_VALUE_POLICY, report_records, format_p_value
 from pipeline.review_ui import PROBLEMS, STYLE, facts_html, summary_html, stage_state
+from pipeline.admin_ui import render_admin_portal
 from db.auth import (
+    default_audit_file,
+    default_governance_file,
     default_users_file,
     get_user_data_dir,
+    get_user_role,
+    is_over_quota,
+    load_governance,
     load_users,
+    record_audit_event,
     sync_users_from_env,
-    verify_user,
+    verify_user_detailed,
 )
 
 st.set_page_config(page_title="Mixed-model workbench", page_icon="🔬", layout="wide")
@@ -27,16 +34,28 @@ BASE_DIRECTORY = Path(os.environ.get("DATA_STORE", "data_store")).resolve()
 def _require_login(base_dir: Path) -> str | None:
     """Gate access and return authenticated username, or None if auth is unconfigured."""
     users_file = default_users_file(base_dir)
+    gov_file = default_governance_file(base_dir)
+    audit_file = default_audit_file(base_dir)
+
     sync_users_from_env(users_file)
     users = load_users(users_file)
     require_auth = os.environ.get("LMM_REQUIRE_AUTH") == "1"
     if not users and not require_auth:
         return None
 
+    gov = load_governance(gov_file)
     if st.session_state.get("authenticated") and st.session_state.get("username"):
-        return st.session_state.username
+        active = st.session_state.username
+        rec = users.get(active)
+        if not rec or rec.get("disabled") or (gov["maintenance_mode"] and rec.get("role") != "admin"):
+            for key in ("authenticated", "username", "creating", "edit_parent", "portal_view"):
+                st.session_state.pop(key, None)
+            st.rerun()
+        return active
 
     st.title("🔒 Sign In")
+    if gov["maintenance_mode"]:
+        st.warning(gov["maintenance_message"])
     if not users:
         st.error("No users configured. Add users via `python -m db.auth add <username>`.")
         st.stop()
@@ -48,16 +67,32 @@ def _require_login(base_dir: Path) -> str | None:
 
     if submitted:
         clean_user = username.strip()
-        if verify_user(clean_user, password, users_file):
-            st.session_state.authenticated = True
-            st.session_state.username = clean_user
-            st.rerun()
-        st.error("Invalid username or password.")
+        ok, reason = verify_user_detailed(clean_user, password, users_file)
+        if ok:
+            role = get_user_role(clean_user, users_file)
+            if gov["maintenance_mode"] and role != "admin":
+                record_audit_event("login_blocked", clean_user, detail="maintenance_mode", audit_file=audit_file)
+                st.error(gov["maintenance_message"])
+            else:
+                record_audit_event("login_success", clean_user, detail=f"role={role}", audit_file=audit_file)
+                st.session_state.authenticated = True
+                st.session_state.username = clean_user
+                st.rerun()
+        elif reason == "disabled":
+            record_audit_event("login_blocked", clean_user, detail="account_disabled", audit_file=audit_file)
+            st.error("Account is disabled. Contact your administrator.")
+        elif reason == "locked":
+            record_audit_event("login_locked", clean_user, detail="too_many_attempts", audit_file=audit_file)
+            st.error("Account temporarily locked due to repeated failed attempts. Try again in 5 minutes or contact admin.")
+        else:
+            record_audit_event("login_failed", clean_user or "unknown", detail="invalid_credentials", audit_file=audit_file)
+            st.error("Invalid username or password.")
 
     st.stop()
 
 
 ACTIVE_USER = _require_login(BASE_DIRECTORY)
+ACTIVE_ROLE = get_user_role(ACTIVE_USER, default_users_file(BASE_DIRECTORY)) if ACTIVE_USER else None
 DIRECTORY = str(get_user_data_dir(ACTIVE_USER, BASE_DIRECTORY) if ACTIVE_USER else BASE_DIRECTORY)
 store = Workflow(DIRECTORY)
 
@@ -158,16 +193,32 @@ with st.sidebar:
     st.caption("Upload and start, then review the candidate model and final results.")
     if ACTIVE_USER:
         st.markdown("---")
-        st.caption(f"Signed in as **{ACTIVE_USER}**")
+        st.caption(f"Signed in as **{ACTIVE_USER}** ({ACTIVE_ROLE})")
+        if ACTIVE_ROLE == "admin":
+            st.radio(
+                "Workspace View",
+                ["Admin Portal", "Mixed-Model Workbench"],
+                key="portal_view",
+            )
         if st.button("Sign out", width="stretch"):
-            for key in ("authenticated", "username", "creating", "edit_parent"):
+            record_audit_event("logout", ACTIVE_USER, audit_file=default_audit_file(BASE_DIRECTORY))
+            for key in ("authenticated", "username", "creating", "edit_parent", "portal_view"):
                 st.session_state.pop(key, None)
             st.query_params.clear()
             st.rerun()
 
+if ACTIVE_ROLE == "admin" and st.session_state.get("portal_view", "Admin Portal") == "Admin Portal":
+    render_admin_portal(BASE_DIRECTORY, ACTIVE_USER, info, manager.error if manager else None)
+    st.stop()
+
 run_id = st.query_params.get("run")
 creating = st.session_state.get("creating", not run_id)
 if creating:
+    if ACTIVE_USER:
+        over_quota, used_mb, quota_mb = is_over_quota(ACTIVE_USER, BASE_DIRECTORY, default_users_file(BASE_DIRECTORY))
+        if over_quota:
+            st.error(f"Storage quota exceeded ({used_mb} / {quota_mb} MB). Contact admin to increase quota or purge old data.")
+            st.stop()
     workflow_map()
     parent = store.get(st.session_state.edit_parent) if st.session_state.get("edit_parent") else None
     st.subheader("Revise analysis" if parent else "Upload and start an analysis")
