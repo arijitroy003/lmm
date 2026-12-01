@@ -12,9 +12,53 @@ from pipeline.figures import figure_builder
 from pipeline.intake_ui import upload_controls
 from pipeline.reporting import P_VALUE_POLICY, report_records, format_p_value
 from pipeline.review_ui import PROBLEMS, STYLE, facts_html, summary_html, stage_state
+from db.auth import (
+    default_users_file,
+    get_user_data_dir,
+    load_users,
+    sync_users_from_env,
+    verify_user,
+)
 
 st.set_page_config(page_title="Mixed-model workbench", page_icon="🔬", layout="wide")
-DIRECTORY = str(Path(os.environ.get("DATA_STORE", "data_store")).resolve())
+BASE_DIRECTORY = Path(os.environ.get("DATA_STORE", "data_store")).resolve()
+
+
+def _require_login(base_dir: Path) -> str | None:
+    """Gate access and return authenticated username, or None if auth is unconfigured."""
+    users_file = default_users_file(base_dir)
+    sync_users_from_env(users_file)
+    users = load_users(users_file)
+    require_auth = os.environ.get("LMM_REQUIRE_AUTH") == "1"
+    if not users and not require_auth:
+        return None
+
+    if st.session_state.get("authenticated") and st.session_state.get("username"):
+        return st.session_state.username
+
+    st.title("🔒 Sign In")
+    if not users:
+        st.error("No users configured. Add users via `python -m db.auth add <username>`.")
+        st.stop()
+
+    with st.form("login_form"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Sign in")
+
+    if submitted:
+        clean_user = username.strip()
+        if verify_user(clean_user, password, users_file):
+            st.session_state.authenticated = True
+            st.session_state.username = clean_user
+            st.rerun()
+        st.error("Invalid username or password.")
+
+    st.stop()
+
+
+ACTIVE_USER = _require_login(BASE_DIRECTORY)
+DIRECTORY = str(get_user_data_dir(ACTIVE_USER, BASE_DIRECTORY) if ACTIVE_USER else BASE_DIRECTORY)
 store = Workflow(DIRECTORY)
 
 
@@ -112,6 +156,14 @@ with st.sidebar:
     if manager and manager.error:
         st.warning(manager.error)
     st.caption("Upload and start, then review the candidate model and final results.")
+    if ACTIVE_USER:
+        st.markdown("---")
+        st.caption(f"Signed in as **{ACTIVE_USER}**")
+        if st.button("Sign out", width="stretch"):
+            for key in ("authenticated", "username", "creating", "edit_parent"):
+                st.session_state.pop(key, None)
+            st.query_params.clear()
+            st.rerun()
 
 run_id = st.query_params.get("run")
 creating = st.session_state.get("creating", not run_id)
