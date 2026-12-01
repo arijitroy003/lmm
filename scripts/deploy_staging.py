@@ -58,6 +58,16 @@ def latest_main(repository, token):
         return json.load(response)["object"]["sha"]
 
 
+def extract_source(archive, release):
+    # Source is copied into an image owned by root but executed as an unprivileged
+    # user. Do not apply the private backup umask to these application files.
+    previous = os.umask(0o022)
+    try:
+        run("tar", "-xf", archive, "-C", release)
+    finally:
+        os.umask(previous)
+
+
 def validate_serve(config, dns):
     """Reject public staging or an occupied 8443 route; leave production 443 alone."""
     endpoint = f"{dns}:8443"
@@ -140,6 +150,17 @@ def health(url):
     raise RuntimeError(f"Health check failed: {url}")
 
 
+def capture_container_logs(root, release, backup):
+    try:
+        container = compose(root, release, "ps", "-aq", SERVICE)
+        if container:
+            diagnostics = subprocess.run(["docker", "logs", "--tail", "100", container], capture_output=True, text=True, timeout=30)
+            (backup / "container.log").write_text(diagnostics.stdout + diagnostics.stderr)
+            print(diagnostics.stderr[-4000:], flush=True)
+    except Exception as diagnostic_error:
+        print(f"Could not capture container diagnostics: {diagnostic_error}", flush=True)
+
+
 def deploy(revision):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("A full commit SHA is required.")
@@ -191,7 +212,7 @@ def deploy_locked(root, revision, repository, token):
     release.mkdir(parents=True, exist_ok=True)
     archive = root / "source.tar"
     run("git", "archive", "--format=tar", "--output", archive, revision)
-    run("tar", "-xf", archive, "-C", release)
+    extract_source(archive, release)
     archive.unlink()
     image = f"lmm-stage:{revision}"
     override = {"services": {SERVICE: {"build": {"context": str(release)}, "image": image,
@@ -199,6 +220,8 @@ def deploy_locked(root, revision, repository, token):
     (release / "staging.json").write_text(json.dumps(override))
     print(f"Building staging revision {revision}; production is unchanged.", flush=True)
     compose(root, release, "build", SERVICE)
+    run("docker", "run", "--rm", "--network", "none", image, "python", "-c",
+        "from pathlib import Path; [(p.open('rb').close()) for p in Path('/app').rglob('*') if p.is_file()]")
     if latest_main(repository, token) != revision:
         print("Skipping cutover: a newer main revision arrived during the build.", flush=True)
         return
@@ -267,13 +290,14 @@ def deploy_locked(root, revision, repository, token):
             raise RuntimeError("Served container revision does not match the tested commit.")
     except Exception:
         # Preserve failed state before restoring the consistent pre-cutover snapshot.
+        capture_container_logs(root, release, backup)
         compose(root, release, "stop", SERVICE)
         failed = backup / "failed-state"
         failed.mkdir()
         for name in ("data_store_stage", "logs_stage", ".env", "current.json"):
             if (root / name).exists():
                 shutil.move(str(root / name), str(failed / name))
-        run("tar", "-xzf", backup / "state.tar.gz", "-C", root)
+        run("tar", "-xzpf", backup / "state.tar.gz", "-C", root)
         if previous:
             old_release = Path(previous["release"])
             old_override = json.loads((old_release / "staging.json").read_text())

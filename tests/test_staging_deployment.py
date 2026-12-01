@@ -1,8 +1,12 @@
 """Deployment safety checks use synthetic host state; no Docker or user data required."""
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
+import stat
 import subprocess
+import tarfile
 
 import duckdb
 import pytest
@@ -10,6 +14,25 @@ import pytest
 spec = importlib.util.spec_from_file_location("deploy_staging", Path(__file__).parents[1] / "scripts/deploy_staging.py")
 deploy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deploy)
+
+
+def test_source_extraction_is_readable_by_container_user_and_restores_private_umask(tmp_path):
+    archive = tmp_path / "source.tar"
+    with tarfile.open(archive, "w") as tar:
+        for name, mode in (("app.py", 0o664), ("runner.sh", 0o775)):
+            entry = tarfile.TarInfo(name)
+            entry.mode, entry.size = mode, 1
+            tar.addfile(entry, io.BytesIO(b"x"))
+    release = tmp_path / "release"
+    release.mkdir()
+    old_mask = os.umask(0o077)
+    try:
+        deploy.extract_source(archive, release)
+        assert stat.S_IMODE((release / "app.py").stat().st_mode) == 0o644
+        assert stat.S_IMODE((release / "runner.sh").stat().st_mode) == 0o755
+        assert os.umask(0o077) == 0o077
+    finally:
+        os.umask(old_mask)
 
 
 def container(root, *, project=deploy.PROJECT):
@@ -124,7 +147,7 @@ def test_staging_cutover_and_rollback_preserve_data(tmp_path, monkeypatch, failu
             return "[]"
         if args[:2] == ("git", "archive"):
             Path(args[4]).touch()
-        if args[:2] == ("tar", "-xzf"):
+        if args[:2] == ("tar", "-xzpf"):
             subprocess.run([str(a) for a in args], check=True)
         return ""
     def fake_compose(root, release, *args):
@@ -141,6 +164,7 @@ def test_staging_cutover_and_rollback_preserve_data(tmp_path, monkeypatch, failu
     monkeypatch.setattr(deploy, "compose", fake_compose)
     monkeypatch.setattr(deploy, "latest_main", lambda *_: revision)
     monkeypatch.setattr(deploy, "health", fake_health)
+    monkeypatch.setattr(deploy, "capture_container_logs", lambda *_: None)
     monkeypatch.setattr(deploy.time, "sleep", lambda _: None)
     if failure:
         with pytest.raises(RuntimeError, match="unhealthy"):
