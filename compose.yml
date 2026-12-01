@@ -17,3 +17,23 @@ services:
     command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
     restart: unless-stopped
     init: true
+
+  lmm_pipeline_stage:
+    build: .
+    profiles: ["stage"]
+    ports:
+      - "127.0.0.1:8502:8501"
+    volumes:
+      - ./data_store_stage:/data
+      - ./logs_stage:/app/logs
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PYTHONUNBUFFERED: "1"
+      DATA_STORE: "/data"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+      STREAMLIT_SERVER_HEADLESS: "true"
+    command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    restart: unless-stopped
+    init: true

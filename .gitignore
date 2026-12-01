@@ -21,7 +21,9 @@ dist/
 
 # Uploaded data, analysis history, logs and backups
 data_store/
+data_store_stage/
 logs/
+logs_stage/
 input_dataset_context/
 examples/*.xlsx
 examples/analysis-*/
