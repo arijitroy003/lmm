@@ -34,13 +34,20 @@ Open **[localhost:8501](http://localhost:8501)**. The first build compiles R pac
 
 | Action | Command |
 | --- | --- |
-| Build and start | `make run` |
+| Build and start Production (`localhost:8501`) | `make run` (or `make prod`) |
+| Build and start Staging (`localhost:8502`) | `make stage` |
 | Start an existing image | `docker compose up -d --wait` |
 | Check service status | `docker compose ps` |
 | Follow application logs | `docker compose logs -f` |
-| Stop without deleting saved data | `make stop` |
+| Stop Production / Staging | `make stop` / `make stop-stage` |
 
-The app binds to localhost and is intended for a single local workspace. It is not an authenticated multi-user service.
+### Multi-User Auth, Stage/Prod & Tailscale
+
+When users are configured in `data_store/users.json` (or via `.env` `USER_<NAME>_PASSWORD` entries), the app enforces salted PBKDF2-HMAC-SHA256 authentication and isolates each user's DuckDB store and runs under `data_store/users/<username>/`.
+
+* **Admin Portal**: Accounts with `role: "admin"` can manage users, enforce per-user storage quotas and retention policies, purge user workspaces, toggle maintenance mode, and inspect `data_store/audit.jsonl`.
+* **Production (`main`)**: Runs on `127.0.0.1:8501` with `./data_store`, exposed over HTTPS via `tailscale funnel --bg 8501`.
+* **Staging (`stage`)**: Runs on `127.0.0.1:8502` with an isolated `./data_store_stage`, exposed privately to your tailnet via `tailscale serve --https=8443 --bg 8502`.
 
 <details>
 <summary>Native installation without Docker</summary>
