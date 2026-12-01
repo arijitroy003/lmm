@@ -1,0 +1,41 @@
+name: Deploy Production
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    environment: production
+    steps:
+      - name: Check out release tag in ~/deployments/lmm-prod
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          DEPLOY_DIR="$HOME/deployments/lmm-prod"
+          mkdir -p "$DEPLOY_DIR"
+          if [ ! -d "$DEPLOY_DIR/.git" ]; then
+            git clone https://github.com/arijitroy003/lmm.git "$DEPLOY_DIR"
+          fi
+          cd "$DEPLOY_DIR"
+          git fetch --tags origin
+          git checkout -f "refs/tags/$RELEASE_TAG"
+
+      - name: Rebuild and restart Production container
+        run: |
+          cd "$HOME/deployments/lmm-prod"
+          docker compose up --build -d lmm_pipeline_app
+
+      - name: Verify Production health
+        run: |
+          for i in $(seq 1 12); do
+            health_status=$(curl -fsS --max-time 5 "http://127.0.0.1:8501/_stcore/health" || true)
+            if [ "$health_status" = "ok" ]; then
+              echo "Production healthy ($health_status)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Production health check failed"
+          exit 1
