@@ -5,7 +5,8 @@
 Read this before changing runtime packaging, environment settings, releases, or rollback.
 This owns execution topology and operational checks; [user management](user-management-spec.md)
 owns access rules and [persistence](persistence-provenance-spec.md) owns stored evidence.
-Inspected source: `171896afac3227f5c80b0f23c62c8cf8b787a9a1`.
+Baseline source: `035584c57c87a7d0d651cf63f414601ab1ce9777`; staging automation added
+in the accompanying change (1 December 2026). Runtime verification is recorded separately.
 Checked-in configuration, a running local image, and production are separate versions.
 
 ## Inputs, outputs, and defaults
@@ -14,6 +15,7 @@ Checked-in configuration, a running local image, and production are separate ver
 | --- | --- |
 | `make run` / `make prod` | Compose build/start in background; normal service uses port 8501 |
 | `make stage` | Build/start `lmm_pipeline_stage` under the `stage` profile on port 8502 |
+| Successful main-push CI | Automatically deploy the tested SHA to private staging on the labelled runner |
 | Native | Python 3.11+, R and required packages; `streamlit run app.py` from the checkout |
 | Docker image alone | Streamlit on 7860; image health check targets 7860 |
 | Compose | Overrides command and health check to container port 8501; binds host loopback |
@@ -38,6 +40,28 @@ Keep secrets out of Git, logs, examples, and shell history.
   digest and captured package/runtime provenance matter; this is not a fully locked environment.
 - GitHub CI installs Python 3.11 dependencies, runs `pytest -m "not integration"`,
   and builds a Docker image without publishing it. Building is not execution of R tests.
+- Only a **push to main**, after both CI jobs succeed, runs `deploy-staging` on the
+  existing `self-hosted, lmm-staging` runner. This includes merged PRs and direct pushes.
+  PRs and pushes to `stage` do not deploy. Job concurrency queues staging updates without
+  cancelling an active deployment. Superseded main revisions skip deployment.
+- Staging checks out the tested commit, then `scripts/deploy_staging.py` archives its
+  source under `~/deployments/lmm-stage/releases/<sha>`. The stable Compose project is
+  `lmm-stage`; only `lmm_pipeline_stage` is built/started, with `--no-deps --no-build`
+  at cutover. Data, logs, and optional `.env` stay under `~/deployments/lmm-stage/`.
+  Existing unmanaged port/store assignments are rejected instead of silently replaced.
+- The runner user must already have Docker/Compose access and a signed-in Tailscale CLI
+  with Serve permission and HTTPS available. Automation installs only the private
+  `https://<host-tailnet-name>:8443` route to `http://127.0.0.1:8502`. It rejects Funnel
+  on that staging port or a conflicting existing handler; production port 443 is untouched.
+- Builds retain visible Actions logs. Before cutover, staging waits up to 30 minutes for
+  queued/running analyses and figure attempts, then stops the old container and checks
+  again for raced work. Unknown/locked activity fails closed. Source, a rollback image,
+  and a consistent data/log/config snapshot are retained. Failed startup/health verification
+  preserves failed state separately, restores the snapshot, and starts the previous image
+  when available. A first deployment failure removes its failed container for a clean retry.
+- Successful staging verifies loopback and tailnet HTTPS health plus the container's
+  tested revision label, records `current.json`, and publishes the private URL in the job
+  summary. HTTP health is not an end-to-end statistical or browser test.
 - Production deployment triggers on a **published GitHub release**, uses the
   `production` environment and a generic self-hosted runner, checks out the release
   tag under `~/deployments/lmm-prod`, rebuilds/starts `app`, and curls its health URL.
@@ -65,7 +89,7 @@ an older engine can resume a newer revision. Worker restart semantics belong to
 
 ## Compatibility and known gaps
 
-- Release automation does not drain analyses, create backups, or automatically roll
+- **Production release** automation does not drain analyses, create backups, or automatically roll
   back, and is not explicitly gated on a successful CI workflow in its YAML.
 - Health checks cover HTTP availability only. Current Serve/Funnel routing, runner
   configuration, secrets, and deployed image contents require live verification.
@@ -74,6 +98,12 @@ an older engine can resume a newer revision. Worker restart semantics belong to
 - The Dockerfile disables Streamlit CORS/XSRF protection through environment defaults;
   documenting this is not an endorsement of any public exposure configuration.
 - Worker/file locks use Unix `fcntl`; native Windows execution is not established.
+- Staging backups/releases/rollback tags have no automatic pruning. Interrupted Actions
+  jobs may require host inspection; serialization does not guarantee recovery from host
+  power loss. A stale running figure record intentionally blocks the activity check.
+  Host HTTPS/Serve permission failures require setup by the host administrator.
+- Re-running a failed main CI run retries staging only while that SHA is still main.
+  Do not manually overwrite `current.json` to adopt an unmanaged existing deployment.
 
 ## Source and verification
 
@@ -81,6 +111,9 @@ an older engine can resume a newer revision. Worker restart semantics belong to
   [dependencies](../pyproject.toml), [CI](../.github/workflows/ci.yml),
   [release deployment](../.github/workflows/deploy-prod.yml),
   [uptime checks](../.github/workflows/uptime-check.yml).
+- Staging implementation: [deployment script](../scripts/deploy_staging.py),
+  [safety and rollback tests](../tests/test_staging_deployment.py). Run
+  `python -m pytest -q tests/test_staging_deployment.py` without Docker or user data.
 - Checks: `docker compose config --quiet`; Python/UI tests separately from real-R
   `python -m pytest -q -m integration`; renderer tests in an R-enabled environment.
   `make test-container` uses the configured Compose mounts: inspect them first.

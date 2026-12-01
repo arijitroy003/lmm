@@ -51,7 +51,12 @@ See the [user management contract](specs/user-management-spec.md) for setup and 
 
 Compose names the normal service “Production” (8501) and provides an isolated staging
 service (8502). These commands run the current checkout; service names do not establish
-which revision is deployed. Tailscale Serve is private to the tailnet; Funnel makes an
+which revision is deployed. Successful CI for pushes to `main` automatically deploys
+the tested revision to private staging at `https://<host-tailnet-name>:8443`, with
+separate persistent data and rollback backups. PR checks do not deploy. Production
+continues to deploy only when a GitHub release is published.
+
+Tailscale Serve is private to the tailnet; Funnel makes an
 endpoint publicly reachable. Neither is enabled by Compose itself. See the
 [deployment contract](specs/deployment-spec.md) before configuring access or releases.
 

@@ -38,3 +38,28 @@ jobs:
           tags: lmm-pipeline:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy-staging:
+    # PRs and the stage branch never execute code on the deployment host.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, docker-build]
+    runs-on: [self-hosted, lmm-staging]
+    permissions:
+      contents: read
+    concurrency:
+      group: lmm-staging
+      cancel-in-progress: false
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Deploy tested revision to private Tailscale staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_REVISION: ${{ github.sha }}
+        run: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          python3 scripts/deploy_staging.py "$STAGING_REVISION"

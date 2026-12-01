@@ -16,7 +16,7 @@ Do not silently expand a task to implement an unrelated documented gap.
 | Area | Entry points | Read first |
 | --- | --- | --- |
 | Authentication/admin | `db/auth.py`, `pipeline/admin_ui.py`, `app.py` | [User management](specs/user-management-spec.md) |
-| Runtime/release | `Dockerfile`, `compose.yml`, `Makefile`, `.github/workflows/` | [Deployment](specs/deployment-spec.md) |
+| Runtime/release | `Dockerfile`, `compose.yml`, `scripts/deploy_staging.py`, `.github/workflows/` | [Deployment](specs/deployment-spec.md) |
 | Guided UI | `app.py`, `pipeline/intake_ui.py`, `pipeline/review_ui.py` | [UX](specs/ux-spec.md) |
 | Input/CLI | `pipeline/preprocessing.py`, `pipeline/__main__.py` | [Data transformation](specs/data-transformation-spec.md) |
 | Models/inference | `r/analysis.R`, `r/protocol.R`, `r/inference.R` | [Statistics](specs/statistical-analysis-spec.md) |
@@ -100,6 +100,7 @@ Do not call a source fix deployed until its running version and behavior are ver
 Tailscale Serve is tailnet-private; Funnel is publicly reachable. Inspect actual routing.
 Published GitHub releases trigger production deployment; this file grants no permission
 to publish releases, expose services, change access, or deploy outside the authorized task.
+Successful CI pushes to main deploy private staging; PR and stage-branch runs do not.
 
 ## Verified commits and destination checks
 
