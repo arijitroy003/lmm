@@ -1,0 +1,13 @@
+source('r/figure.R')
+# Numeric-looking, boolean-looking and literal NA labels remain identifiers.
+stopifnot(is.character(d$Animal), is.character(d$Condition))
+stopifnot(setequal(unique(d$Animal), c('001', '002')))
+stopifnot(!anyNA(d$Condition), setequal(unique(d$Condition), s$order))
+stopifnot(!anyNA(d$x), !anyNA(a$x), !anyNA(m$x))
+stopifnot(all(d$x == match(d$Condition, s$order) - .22))
+stopifnot(all(a$x == match(a$Condition, s$order) - .22))
+stopifnot(all(m$x == match(m$Condition, s$order) + .22))
+built <- ggplot_build(p)
+expected_colors <- unname(unlist(s$colors[s$order]))
+for (i in 1:4) stopifnot(setequal(built$data[[i]]$colour, expected_colors))
+stopifnot(length(unique(built$data[[1]]$group)) == length(s$order))

@@ -1,6 +1,35 @@
 # Validation
 
-## Latest local validation: 26 November 2026 (Asia/Kolkata)
+## Figure preview fix: 1 December 2026 (Asia/Kolkata)
+
+The complete current suite passed **133 container tests, zero failures** in
+190.54 seconds with real R enabled. Current source was mounted read-only into
+the existing R-enabled container image; this was not a production deployment.
+
+A live Tailscale UI run with the S100B percentage workbook exercised upload,
+column mapping, Gaussian/beta screening, exact-candidate approval, Gaussian
+REML final inference, and export approval. It retained all 115 observations
+across 8 animals and 35 sections. Preview generation reproduced
+`scale_color_manual(): Continuous value supplied to a discrete scale` for
+condition labels `0` and `1`. The statistical results remained accessible.
+The browser download event timed out, so ZIP download contents were not verified
+in this pass.
+
+The renderer now reads Animal and Condition as character identifiers and
+preserves literal `NA` labels. Regression cases cover numeric labels, leading
+zeros, boolean-like labels, NA-like labels, ordinary text, and four groups.
+They check group positions, colors, violin groups, identifier preservation,
+and successful PNG/PDF output. All six cases failed before the fix and passed
+afterward. Existing figure/version/export tests also passed.
+
+The fixed renderer successfully rendered both a previously failed saved input
+and the S100B observations with the exact final estimates transcribed from the
+live results table. No statistical model was refitted for either rendering.
+The latter is a local reconstruction, not a figure saved by the hosted app.
+Evidence remains in the ignored `logs/figure-preview-fix-20261201/` directory.
+Hosted preview verification after deployment remains outstanding.
+
+## Upload and start validation: 26 November 2026 (Asia/Kolkata)
 
 The Upload and start release passed **115 container tests, zero failures** in
 202.54 seconds, including real R integration tests. Sixteen focused UI/gate
